@@ -749,7 +749,7 @@ function doneSet(ei,si){const e=S.active.ex[ei],s=e.sets[si];unlockAudio();
  if(!s.done){if(num(s.r)==null){toast('Erst die Wiederholungen eintragen');const el=document.querySelector(`[data-set="${ei},${si},r"]`);if(el)el.focus();return}s.done=true;startRest(e.rest)}else s.done=false;save();render()}
 async function finish(){const a=S.active;
  const sess={id:a.id,date:a.date,day:a.day,cycle:a.cycle,week:a.week,mode:a.mode,pre:a.pre,preNote:a.preNote||'',note:a.note||'',dur:a.back?(num(a.bdur)||0):Math.round((Date.now()-a.start)/6e4),
-  ex:a.ex.map(e=>({name:e.name,sets:e.sets.filter(s=>s.done).map(s=>({w:num(s.w),r:num(s.r),rir:num(s.rir)}))})).filter(e=>e.sets.length)};
+  ex:a.ex.map(e=>({name:e.name,...(e.gear?{gear:e.gear}:{}),sets:e.sets.filter(s=>s.done).map(s=>({w:num(s.w),r:num(s.r),rir:num(s.rir)}))})).filter(e=>e.sets.length)};
  if(!sess.ex.length){if(await askC('Kein Satz abgehakt. Einheit verwerfen?')){S.active=null;relWake();stopTimer();save();render()}return}
  const open=a.ex.reduce((n,e)=>n+e.sets.filter(s=>!s.done).length,0);if(open&&!await askC(`${open} Sätze sind noch offen. Trotzdem beenden?`))return;
  const ups=[];if(a.mode!=='deload')a.ex.forEach(e=>e.sets.forEach((s,i)=>{const sp=e.specs[i]||last(e.specs);if(s.done&&num(s.r)>=sp.max&&(num(s.rir)==null||num(s.rir)>=(parseFloat(sp.base)||0))&&!ups.includes(e.name))ups.push(e.name)}));
@@ -857,7 +857,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
  case 'backup':exportBackup();break;
  case 'imp':$('#imp').click();break;
  case 'impmerge':merge(ui.pendingImport);ui.pendingImport=null;await phImport();save();closeSheet();toast('Daten zusammengeführt');break;
- case 'impreplace':if(await askC('Alle Daten auf diesem Gerät durch die Datei ersetzen?')){S=migrate(ui.pendingImport);ui.pendingImport=null;ankMigrate();mrMigrate();await phImport();save();closeSheet();toast('Daten geladen')}break;
+ case 'impreplace':if(await askC('Alle Daten auf diesem Gerät durch die Datei ersetzen?')){S=migrate(ui.pendingImport);ui.pendingImport=null;ankMigrate();mrMigrate();gearFix();await phImport();save();closeSheet();toast('Daten geladen')}break;
  case 'persist':if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(()=>persistStatus());break;
  case 'reset':if(await askC('Wirklich alle Daten löschen?')&&await askC('Sicher? Ohne Backup ist alles weg.')){S=fresh();save();go('heute')}break;
 }}
@@ -2770,6 +2770,19 @@ document.addEventListener('change',e=>{
  ui.wdate=t.value||todayStr();render();
 });
 
+/* ---------- Reparatur Geräteversion (14.12.2026) ----------
+   Einheiten wurden ohne Geräteversion gespeichert. Für jede Übung, die im Plan
+   eine Version trägt, bekommen die Einheiten desselben Trainingstags diese Version,
+   damit Vorwerte und Kraftverlauf wieder greifen. Läuft einmal. */
+function gearFix(){
+ if(!S||!S.settings||S.settings.gearFix)return false;
+ let n=0;
+ (S.plan.days||[]).forEach(d=>(d.ex||[]).forEach(e=>{const g=String(e.gear||'').trim();if(!g)return;
+  (S.sessions||[]).forEach(s=>{if(s.day!==d.name)return;(s.ex||[]).forEach(x=>{if(x.name===e.name&&!x.gear){x.gear=g;n++}})})}));
+ S.settings.gearFix=n?('repariert '+n):'ok';
+ return true;
+}
+
 (async()=>{await DB.open();await loadHist();
  const st=await DB.get('state');S=st?migrate(st):fresh();
  if(!st&&typeof claude!=='undefined'&&claude.use)CLOUD='laden';
@@ -2777,6 +2790,7 @@ document.addEventListener('change',e=>{
  try{let ch=markerSync();if(refFill())ch=1;if(ch)DB.set('state',S)}catch(e){}
  try{if(ankMigrate())DB.set('state',S)}catch(e){}
  try{if(mrMigrate())DB.set('state',S)}catch(e){}
+ try{if(gearFix())DB.set('state',S)}catch(e){}
  syncLater(st);
  phHydrate();
  planLoad();
