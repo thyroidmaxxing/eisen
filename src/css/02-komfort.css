@@ -20,3 +20,8 @@
 #pkf{margin-top:8px}
 #pkl{min-height:55vh}
 #pkl .row[disabled]{opacity:.5}
+.sug{background:var(--s2);border-radius:14px;margin:6px 0 4px;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--s3);background:none;padding:10px 14px}
+.sug button:first-child{border-top:0}
+.sug b{display:block;font-weight:600;font-size:15.5px}
+.sug small{display:block;color:var(--mut);font-size:12.5px}

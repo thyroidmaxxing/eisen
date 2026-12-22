@@ -423,6 +423,11 @@ nav.tabs button.on{color:var(--acc)}
 #pkf{margin-top:8px}
 #pkl{min-height:55vh}
 #pkl .row[disabled]{opacity:.5}
+.sug{background:var(--s2);border-radius:14px;margin:6px 0 4px;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--s3);background:none;padding:10px 14px}
+.sug button:first-child{border-top:0}
+.sug b{display:block;font-weight:600;font-size:15.5px}
+.sug small{display:block;color:var(--mut);font-size:12.5px}
 
 </style>
 </head>
@@ -623,7 +628,7 @@ function vPlan(){const c=S.cycle,mode=weekMode(c);
  h+=`<section class="sec"><h3>Trainingstage</h3>${S.plan.days.map((d,di)=>{const o=ui.openDay===di;return `<div class="pday"><button class="row pday-h" data-a="pday" data-di="${di}" aria-expanded="${o}">${dot(dayColor(d.name),'lg')}<span class="grow"><b>${esc(d.name)}</b><small>${d.ex.length} Übungen, ${d.ex.reduce((n,e)=>n+e.sets.length,0)} Sätze</small></span><span class="mut">${o?'Schließen':'Bearbeiten'}</span></button>${o?`<div class="pday-b">${d.ex.map((e,ei)=>`<div class="pex"><button class="pex-m" data-a="editex" data-di="${di}" data-ei="${ei}"><b>${esc(e.name)}</b><small>${setSum(e)}${e.setup?`<br>Einstellung: ${esc(e.setup)}`:''}</small></button><button class="ib sm" data-a="mvex" data-di="${di}" data-ei="${ei}" data-d="-1" aria-label="Nach oben">↑</button><button class="ib sm" data-a="mvex" data-di="${di}" data-ei="${ei}" data-d="1" aria-label="Nach unten">↓</button></div>`).join('')}<button class="ghost" data-a="newex" data-di="${di}">Übung hinzufügen</button><button class="ghost" data-a="renday" data-di="${di}">Tag umbenennen</button><button class="ghost danger" data-a="delday" data-di="${di}">Tag löschen</button></div>`:''}</div>`}).join('')}<button class="ghost" data-a="newday">Trainingstag hinzufügen</button></section>`;
  return h}
 function edHtml(){const e=ui.edit.e;return `<div class="sh-h"><h2>${ui.edit.ei==null?'Neue Übung':'Übung bearbeiten'}</h2><button class="ib" data-a="close" aria-label="Schließen">✕</button></div>
- <label class="lbl">Name<input class="txt" data-ed="name" value="${esc(e.name)}"></label><button class="link" data-pt="pkname">Aus der Datenbank wählen</button>
+ <label class="lbl">Name<input class="txt" data-ed="name" value="${esc(e.name)}" autocomplete="off" autocorrect="off" placeholder="Tippen und auswählen, z. B. Kniebeuge"></label><div id="edsug"></div><button class="link" data-pt="pkname">Ganze Datenbank mit Filtern</button>
  <label class="lbl mt8">Zielmuskel<input class="txt" data-ed="muscle" value="${esc(e.muscle||'')}"></label>
  <label class="lbl mt8">Einstellung am Gerät<input class="txt" data-ed="setup" value="${esc(e.setup||'')}" placeholder="z. B. Sitz 4, Füße 5"></label>
  <label class="lbl mt8">Geräteversion<input class="txt" data-ed="gear" value="${esc(e.gear||'')}" placeholder="leer lassen, bis das Gerät wechselt"><small class="hint">Trag hier etwas ein, wenn das Gerät getauscht wurde, z. B. „ab 10/2026“. Vorschläge und Kraftverlauf laufen dann nur noch innerhalb dieser Version.</small></label>
@@ -2940,6 +2945,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.pt==='pkf'){const P=ui.pick,k=t.dataset.k;P[k]=P[k]===t.dataset.v?'':t.dataset.v;return pickPaint()}
  if(t.dataset.pt==='pktab'){ui.pick.tab=t.dataset.v;return pickPaint()}
  if(t.dataset.pt==='pkname')return pickSheet('name',ui.edit.ei);
+ if(t.dataset.pt==='sug')return sugTake(t.dataset.n);
  if(t.dataset.pt==='pkback')return openSheet(edHtml());
  if(t.dataset.pt==='grp'){const G=NAV[t.dataset.k].find(g=>g.k===t.dataset.v);
   if(G&&!G.s.some(x=>x[0]===ui[t.dataset.k]))ui[t.dataset.k]=(ui.navLast||{})[t.dataset.k+G.k]||G.s[0][0];render();scrollTo(0,0)}
@@ -3269,6 +3275,35 @@ const uebFind=n=>UEBIX.get(UEBN(n))||null;
 function uebNeu(x){const a=UEBART[x.t];
  return {name:x.n,muscle:x.m,setup:'',rest:a.rest,inc:a.inc||null,prog:a.prog||'',gear:'',sets:a.s.map(([min,max])=>({min,max,rir:a.rir}))}}
 
+/* ---------- Vorschläge direkt am Namensfeld im Plan ----------
+   Beim Antippen gängige Übungen, beim Tippen die besten Treffer. */
+const UEBTOP=['Kniebeuge Langhantel','Bankdrücken Langhantel','Kreuzheben','Klimmzüge Obergriff','Schulterdrücken Kurzhantel','Rudern Kabelzug sitzend eng','Beinpresse 45 Grad','Latzug breit'];
+function sugNames(q){
+ const eigen=[...new Set(S.plan.days.flatMap(d=>d.ex.map(e=>e.name)).concat(S.sessions.flatMap(s=>s.ex.map(e=>e.name))))],mein=new Map();
+ eigen.forEach(n=>{const x=uebFind(n);if(x&&!mein.has(x))mein.set(x,n)});
+ const item=x=>({n:mein.get(x)||x.n,sub:x.m+' · '+UEBG[x.g]+(mein.has(x)&&UEBN(mein.get(x))!==x.a[0]?' · auch: '+x.n:'')});
+ const w=UEBN(q).split(' ').filter(Boolean);
+ if(!w.length)return UEBTOP.map(n=>item(uebFind(n)));
+ const wert=(name,alles)=>{const N=UEBN(name),A=' '+alles;if(!w.every(k=>A.includes(k)))return 0;
+  return N.startsWith(w.join(' '))?4:w.every(k=>(' '+N).includes(' '+k))?3:w.every(k=>A.includes(' '+k))?2:1};
+ const out=UEBDB.map((x,i)=>({...item(x),i,w:Math.max(wert(x.n,x.q),mein.has(x)?wert(mein.get(x),x.q+' '+UEBN(mein.get(x))):0)}));
+ eigen.forEach((n,i)=>{if(!uebFind(n)){const e=planEx(n);out.push({n,sub:(e&&e.muscle||'')+' · deine Übung',i,w:wert(n,UEBN(n+' '+(e&&e.muscle||'')))})}});
+ return out.filter(x=>x.w).sort((a,b)=>b.w-a.w||a.i-b.i).slice(0,8);
+}
+function sugPaint(){
+ const el=$('#edsug');if(!el||!ui.edit)return;
+ const q=String(ui.edit.e.name||''),L=sugNames(q);
+ el.innerHTML=L.length?`<div class="sug">${L.map(x=>`<button data-pt="sug" data-n="${esc(x.n)}"><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></button>`).join('')}</div>`
+  :`<p class="hint">Nicht in der Datenbank. „${esc(q)}“ wird als eigene Übung angelegt.</p>`;
+}
+function sugTake(n){
+ const e=ui.edit.e,pe=planEx(n),db=uebFind(n);e.name=n;
+ if(pe||db)e.muscle=pe?pe.muscle||'':db.m;
+ if(ui.edit.ei==null&&(pe||db)){const v=JSON.parse(JSON.stringify(pe||uebNeu(db)));['sets','rest','prog','inc'].forEach(k=>{e[k]=v[k]})}
+ const c=$('#sheetc'),y=c.scrollTop;c.innerHTML=edHtml();c.scrollTop=y;
+}
+['focusin','input'].forEach(t=>document.addEventListener(t,e=>{if(S&&ui.edit&&e.target.dataset&&e.target.dataset.ed==='name')sugPaint()}));
+
 /* ---------- Reparatur Geräteversion (14.12.2026) ----------
    Einheiten wurden ohne Geräteversion gespeichert. Für jede Übung, die im Plan
    eine Version trägt, bekommen die Einheiten desselben Trainingstags diese Version,
@@ -3280,6 +3315,22 @@ function gearFix(){
   (S.sessions||[]).forEach(s=>{if(s.day!==d.name)return;(s.ex||[]).forEach(x=>{if(x.name===e.name&&!x.gear){x.gear=g;n++}})})}));
  S.settings.gearFix=n?('repariert '+n):'ok';
  return true;
+}
+
+/* Neue Version: lädt im Hintergrund und erscheint dann von selbst. Während einer Einheit
+   oder bei offenem Blatt wird nicht neu geladen, sondern erst beim nächsten Öffnen. */
+function swStart(){
+ if(!('serviceWorker' in navigator)||!/^https:$/.test(location.protocol)&&location.hostname!=='127.0.0.1')return;
+ const hatte=!!navigator.serviceWorker.controller;let neu=false;
+ const laden=async()=>{
+  const el=document.activeElement;
+  if(!neu||S.active||!$('#sheet').classList.contains('hidden')||(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName)))return;
+  neu=false;clearTimeout(saveT);await DB.set('state',S);location.reload();
+ };
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hatte){neu=true;laden()}});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){laden();r.update().catch(()=>{})}});
+ }).catch(()=>{});
 }
 
 (async()=>{await DB.open();await loadHist();
@@ -3297,7 +3348,7 @@ function gearFix(){
  bloodLoad();
 if(S.active)ui.tab='training';render();if(S.active)wake();
  try{if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{if(!p&&navigator.storage.persist)navigator.storage.persist()})}catch(e){}
- if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+ swStart()})();
 
 </script>
 </body>

@@ -243,3 +243,32 @@ UEBDB.forEach(x=>x.a.forEach(k=>{if(!UEBIX.has(k))UEBIX.set(k,x)}));
 const uebFind=n=>UEBIX.get(UEBN(n))||null;
 function uebNeu(x){const a=UEBART[x.t];
  return {name:x.n,muscle:x.m,setup:'',rest:a.rest,inc:a.inc||null,prog:a.prog||'',gear:'',sets:a.s.map(([min,max])=>({min,max,rir:a.rir}))}}
+
+/* ---------- Vorschläge direkt am Namensfeld im Plan ----------
+   Beim Antippen gängige Übungen, beim Tippen die besten Treffer. */
+const UEBTOP=['Kniebeuge Langhantel','Bankdrücken Langhantel','Kreuzheben','Klimmzüge Obergriff','Schulterdrücken Kurzhantel','Rudern Kabelzug sitzend eng','Beinpresse 45 Grad','Latzug breit'];
+function sugNames(q){
+ const eigen=[...new Set(S.plan.days.flatMap(d=>d.ex.map(e=>e.name)).concat(S.sessions.flatMap(s=>s.ex.map(e=>e.name))))],mein=new Map();
+ eigen.forEach(n=>{const x=uebFind(n);if(x&&!mein.has(x))mein.set(x,n)});
+ const item=x=>({n:mein.get(x)||x.n,sub:x.m+' · '+UEBG[x.g]+(mein.has(x)&&UEBN(mein.get(x))!==x.a[0]?' · auch: '+x.n:'')});
+ const w=UEBN(q).split(' ').filter(Boolean);
+ if(!w.length)return UEBTOP.map(n=>item(uebFind(n)));
+ const wert=(name,alles)=>{const N=UEBN(name),A=' '+alles;if(!w.every(k=>A.includes(k)))return 0;
+  return N.startsWith(w.join(' '))?4:w.every(k=>(' '+N).includes(' '+k))?3:w.every(k=>A.includes(' '+k))?2:1};
+ const out=UEBDB.map((x,i)=>({...item(x),i,w:Math.max(wert(x.n,x.q),mein.has(x)?wert(mein.get(x),x.q+' '+UEBN(mein.get(x))):0)}));
+ eigen.forEach((n,i)=>{if(!uebFind(n)){const e=planEx(n);out.push({n,sub:(e&&e.muscle||'')+' · deine Übung',i,w:wert(n,UEBN(n+' '+(e&&e.muscle||'')))})}});
+ return out.filter(x=>x.w).sort((a,b)=>b.w-a.w||a.i-b.i).slice(0,8);
+}
+function sugPaint(){
+ const el=$('#edsug');if(!el||!ui.edit)return;
+ const q=String(ui.edit.e.name||''),L=sugNames(q);
+ el.innerHTML=L.length?`<div class="sug">${L.map(x=>`<button data-pt="sug" data-n="${esc(x.n)}"><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></button>`).join('')}</div>`
+  :`<p class="hint">Nicht in der Datenbank. „${esc(q)}“ wird als eigene Übung angelegt.</p>`;
+}
+function sugTake(n){
+ const e=ui.edit.e,pe=planEx(n),db=uebFind(n);e.name=n;
+ if(pe||db)e.muscle=pe?pe.muscle||'':db.m;
+ if(ui.edit.ei==null&&(pe||db)){const v=JSON.parse(JSON.stringify(pe||uebNeu(db)));['sets','rest','prog','inc'].forEach(k=>{e[k]=v[k]})}
+ const c=$('#sheetc'),y=c.scrollTop;c.innerHTML=edHtml();c.scrollTop=y;
+}
+['focusin','input'].forEach(t=>document.addEventListener(t,e=>{if(S&&ui.edit&&e.target.dataset&&e.target.dataset.ed==='name')sugPaint()}));

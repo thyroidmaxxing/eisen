@@ -133,6 +133,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.pt==='pkf'){const P=ui.pick,k=t.dataset.k;P[k]=P[k]===t.dataset.v?'':t.dataset.v;return pickPaint()}
  if(t.dataset.pt==='pktab'){ui.pick.tab=t.dataset.v;return pickPaint()}
  if(t.dataset.pt==='pkname')return pickSheet('name',ui.edit.ei);
+ if(t.dataset.pt==='sug')return sugTake(t.dataset.n);
  if(t.dataset.pt==='pkback')return openSheet(edHtml());
  if(t.dataset.pt==='grp'){const G=NAV[t.dataset.k].find(g=>g.k===t.dataset.v);
   if(G&&!G.s.some(x=>x[0]===ui[t.dataset.k]))ui[t.dataset.k]=(ui.navLast||{})[t.dataset.k+G.k]||G.s[0][0];render();scrollTo(0,0)}

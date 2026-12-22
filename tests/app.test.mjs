@@ -1,7 +1,7 @@
 // Alle Abläufe im echten Browser. Start: npm test
 import { test, before, after, beforeEach, afterEach } from 'node:test'; import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
-import { starten, fehlend } from './server.mjs';
+import { starten, fehlend, ersatz } from './server.mjs';
 const { chromium } = (await import(process.env.PLAYWRIGHT || 'playwright')).default;
 let srv, br, ctx, p, fehler;
 before(async () => { srv = await starten(); br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
@@ -188,4 +188,27 @@ test('Datenbank im Plan: neue Übung und bestehende ersetzen', async () => {
   await p.click('[data-pt="pkback"]'); assert.equal(await p.inputValue('[data-ed="name"]'), 'Face Pulls'); await p.click('[data-pt="pkname"]');
   await p.click('[data-pt="pick"][data-n="Reverse Fly Seilzug"]'); await p.click('[data-a="edsave"]');
   assert.deepEqual(await p.evaluate(() => S.plan.days[0].ex.map(e => e.name)), ['Presse', 'Heben', 'Reverse Fly Seilzug']);
+});
+
+test('Namensfeld im Plan schlägt Übungen vor und füllt den Rest aus', async () => {
+  await bestand(); await p.evaluate(() => { go('plan'); openEditor(0, null) }); await p.click('[data-ed="name"]');
+  assert.match(await text('.sug'), /Kniebeuge Langhantel.*Bankdrücken Langhantel/); assert.equal(await p.$$eval('.sug button', x => x.length), 8);
+  await p.fill('[data-ed="name"]', 'knie'); assert.equal(await p.$eval('.sug button b', x => x.textContent), 'Kniebeuge Langhantel');
+  await p.click('.sug button'); assert.equal(await p.inputValue('[data-ed="name"]'), 'Kniebeuge Langhantel'); assert.equal(await p.inputValue('[data-ed="muscle"]'), 'Quad'); assert.equal(await p.inputValue('[data-ed="rest"]'), '180');
+  await p.click('[data-a="edsave"]'); assert.equal(await p.evaluate(() => last(S.plan.days[0].ex).name), 'Kniebeuge Langhantel');
+  await p.evaluate(() => openEditor(0, 0)); await p.fill('[data-ed="name"]', 'xyz'); assert.match(await text('#edsug'), /eigene Übung/);
+});
+
+test('Neue Version erscheint von selbst, aber nicht mitten in der Einheit', async () => {
+  await ctx.close(); fehler = []; ctx = await br.newContext(); p = await ctx.newPage(); p.on('pageerror', e => fehler.push(e.message));
+  await laden(); await p.waitForFunction(() => navigator.serviceWorker.controller); await laden();
+  const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(import.meta.dirname, '..', 'sw.js'), 'utf8');
+  try {
+    await p.evaluate(() => { go('training'); startWorkout(S.plan.days[0].name); S.settings.probe = 1; DB.set('state', S) });
+    ersatz.set('/index.html', html.replace('<title>Eisen</title>', '<title>Eisen NEU</title>')); ersatz.set('/', ersatz.get('/index.html')); ersatz.set('/sw.js', sw.replace(/eisen-v\d+/, 'eisen-test'));
+    await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await p.waitForFunction(async () => (await caches.keys()).join() === 'eisen-test'); await p.waitForTimeout(500);
+    assert.equal(await p.title(), 'Eisen', 'laufende Einheit wird nicht unterbrochen');
+    await p.evaluate(() => { S.active = null; render(); document.dispatchEvent(new Event('visibilitychange')) });
+    await p.waitForFunction(() => document.title === 'Eisen NEU' && typeof S !== 'undefined' && S); assert.equal(await p.evaluate(() => S.settings.probe), 1);
+  } finally { ersatz.clear() }
 });
