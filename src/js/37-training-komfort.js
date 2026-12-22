@@ -51,52 +51,93 @@ function prList(a){
  return o;
 }
 
-/* ---------- Übung aus der Liste wählen ---------- */
-const PKNORM=s=>String(s||'').toLowerCase().replace(/[^a-z0-9äöüß]+/g,' ').trim();
-function pickItems(){
- const A=S.active,inA=new Set(A.ex.map(e=>e.name+'|'+(e.from||A.day))),seen=new Set(),out=[];
- const add=(d,g)=>d.ex.forEach(e=>{if(inA.has(e.name+'|'+d.name))return;
-  const k=isOwn(e.name)?e.name+'|'+d.name:e.name;if(seen.has(k))return;
-  if(!isOwn(e.name)&&A.ex.some(x=>x.name===e.name))return;
-  seen.add(k);out.push({n:e.name,d:d.name,g,sub:[e.muscle,isOwn(e.name)?'Gerät von '+d.name:'',e.sets.length+' Sätze'].filter(Boolean).join(', ')})});
- const today=S.plan.days.find(d=>d.name===A.day);
- if(today)add(today,'Fehlt in dieser Einheit');
- S.plan.days.forEach(d=>{if(d!==today)add(d,'Aus '+d.name)});
+/* ---------- Übung wählen ----------
+   Datenbank und eigene Übungen in einem Blatt, für die laufende Einheit und den Plan.
+   Kennt die App eine Übung schon unter deinem Namen, nimmt sie diesen, damit
+   Vorschläge und Kraftverlauf weiterlaufen. */
+function pickOwn(){
+ const P=ui.pick,A=S.active,plan=P.mode==='plan'||P.mode==='name';
+ const day=plan?S.plan.days[P.di]:S.plan.days.find(d=>d.name===A.day),dn=plan?day.name:A.day;
+ const inA=new Set(plan?day.ex.map(e=>e.name+'|'+dn):A.ex.map(e=>e.name+'|'+(e.from||dn))),namen=new Set((plan?day.ex:A.ex).map(e=>e.name));
+ const seen=new Set(),out=[];
+ const add=(d,g)=>d.ex.forEach(e=>{const own=isOwn(e.name)&&!plan;
+  if(own?inA.has(e.name+'|'+d.name):namen.has(e.name))return;
+  const k=own?e.name+'|'+d.name:e.name;if(seen.has(k))return;seen.add(k);
+  out.push({n:e.name,d:d.name,g,m:e.muscle||'',x:uebFind(e.name),sub:[e.muscle,own?'Gerät von '+d.name:'',e.sets.length+' Sätze'].filter(Boolean).join(', ')})});
+ if(day&&!plan)add(day,'Fehlt in dieser Einheit');
+ S.plan.days.forEach(d=>{if(d!==day)add(d,'Aus '+d.name)});
  const pl=new Set(S.plan.days.flatMap(d=>d.ex.map(e=>e.name))),old=new Map();
  S.sessions.forEach(s=>s.ex.forEach(e=>{if(!pl.has(e.name))old.set(e.name,s.date)}));
- [...old].sort((a,b)=>a[1]<b[1]?1:-1).forEach(([n,d])=>{if(!A.ex.some(x=>x.name===n))out.push({n,d:'',g:'Früher trainiert',sub:'zuletzt '+agoTxt(d)})});
- return out;
+ [...old].sort((a,b)=>a[1]<b[1]?1:-1).forEach(([n,d])=>{if(!namen.has(n)){const x=uebFind(n);out.push({n,d:'',g:'Früher trainiert',m:x?x.m:'',x,sub:'zuletzt '+agoTxt(d)})}});
+ return {out,namen};
 }
-function pickList(q){
- const w=PKNORM(q).split(' ').filter(Boolean),it=pickItems().filter(x=>{const t=PKNORM(x.n+' '+x.sub);return w.every(k=>t.includes(k))});
- let g='',h='';
- it.forEach(x=>{if(x.g!==g){g=x.g;h+=`<h3 class="pkg">${esc(g)}</h3>`}
-  h+=`<button class="row" data-pt="pick" data-n="${esc(x.n)}" data-d="${esc(x.d)}"><span class="grow"><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></span></button>`});
- const f=String(q||'').trim();
- if(f&&!it.some(x=>PKNORM(x.n)===PKNORM(f)))h+=`<button class="ghost" data-pt="pick" data-n="${esc(f)}" data-d="">„${esc(f)}“ als neue Übung anlegen</button>`;
- return h||'<p class="empty">Alle bekannten Übungen sind schon drin. Tipp einen Namen für eine neue.</p>';
+function pickList(){
+ const P=ui.pick,{out,namen}=pickOwn(),w=UEBN(P.q).split(' ').filter(Boolean);
+ const pass=(t,m,g)=>w.every(k=>t.includes(k))&&(!P.g||mgOf(m)===P.g)&&(!P.eq||g===P.eq);
+ const own=out.filter(x=>pass(UEBN(x.n+' '+x.sub+' '+(x.x?x.x.q:'')),x.m||x.n,x.x?x.x.g:''));
+ const row=(n,d,sub,da)=>`<button class="row" data-pt="pick" data-n="${esc(n)}" data-d="${esc(d)}" ${da?'disabled':''}><span class="grow"><b>${esc(n)}</b><small>${esc(sub)}</small></span>${da?'<span class="mut">schon drin</span>':''}</button>`;
+ let h='',g='';const kopf=t=>{if(t!==g){g=t;h+=`<h3 class="pkg">${esc(t)}</h3>`}};
+ const eigen=P.tab==='own'?own:w.length?own:own.filter(x=>x.g==='Fehlt in dieser Einheit');
+ eigen.forEach(x=>{kopf(P.tab==='own'||!w.length?x.g:'Deine Übungen');h+=row(x.n,x.d,x.sub)});
+ let n=0;
+ if(P.tab!=='own'){
+  const mein=new Map();[...namen].forEach(k=>{const x=uebFind(k);if(x&&!mein.has(x))mein.set(x,{n:k,drin:1})});
+  out.forEach(o=>{if(o.x&&!mein.has(o.x))mein.set(o.x,{n:o.n,d:o.d})});
+  const zeig=new Set(eigen.map(x=>x.n));
+  UEBGR.forEach(gr=>UEBDB.forEach(x=>{if(mgOf(x.m)!==gr||!pass(x.q+(mein.has(x)?' '+UEBN(mein.get(x).n):''),x.m,x.g))return;
+   const o=mein.get(x);if(o&&zeig.has(o.n))return;n++;kopf(gr);
+   h+=row(o?o.n:x.n,o?o.d||'':'',[x.m,UEBG[x.g],o?(UEBN(o.n)!==UEBN(x.n)?'auch: '+x.n:'kennst du schon'):''].filter(Boolean).join(' · '),o&&o.drin)}));
+ }
+ const f=String(P.q||'').trim();
+ if(f&&!uebFind(f)&&!own.some(x=>UEBN(x.n)===UEBN(f))&&![...namen].some(x=>UEBN(x)===UEBN(f)))h+=`<button class="ghost" data-pt="pick" data-n="${esc(f)}" data-d="">„${esc(f)}“ als eigene Übung anlegen</button>`;
+ return h||`<p class="empty">Nichts gefunden. ${P.g||P.eq?'Nimm einen Filter heraus oder gib':'Gib'} oben einen Namen ein, um eine eigene Übung anzulegen.</p>`;
 }
-function pickSheet(swap){
- ui.pickSwap=swap;
- openSheet(`<div class="sh-h"><h2>${swap==null?'Übung hinzufügen':'Übung tauschen'}</h2><button class="ib" data-a="close" aria-label="Schließen">✕</button></div>
-  ${swap==null?'':`<p class="mut" style="margin-top:0">Statt ${esc(S.active.ex[swap].name)}</p>`}
-  <input class="txt" id="pkq" placeholder="Suchen oder neuen Namen eingeben" autocomplete="off" autocapitalize="sentences"><div id="pkl">${pickList('')}</div>`);
+function pickChips(){
+ const P=ui.pick,c=(k,v,l)=>`<button class="chip ${P[k]===v?'on':''}" data-pt="pkf" data-k="${k}" data-v="${esc(v)}">${esc(l)}</button>`;
+ return `<div class="grp" style="grid-template-columns:1fr 1fr"><button class="${P.tab!=='own'?'on':''}" data-pt="pktab" data-v="db">Datenbank</button><button class="${P.tab==='own'?'on':''}" data-pt="pktab" data-v="own">Meine Übungen</button></div>
+  <div class="pkc">${UEBGR.map(g=>c('g',g,g)).join('')}</div><div class="pkc">${Object.entries(UEBG).map(([k,l])=>c('eq',k,l)).join('')}</div>`;
+}
+function pickPaint(){
+ const c=$('#pkf'),y=[...c.querySelectorAll('.pkc')].map(x=>x.scrollLeft);c.innerHTML=pickChips();
+ c.querySelectorAll('.pkc').forEach((x,i)=>{x.scrollLeft=y[i]||0});$('#pkl').innerHTML=pickList();
+}
+function pickSheet(mode,i){
+ const alt=mode==='swap'?S.active.ex[i]:mode==='name'?ui.edit.e:null,di=mode==='name'?ui.edit.di:i;
+ ui.pick={mode,ei:i,di,tab:'db',g:'',eq:'',q:''};
+ if(alt){const g=mgOf(alt.muscle||(uebFind(alt.name)||{}).m||'');if(UEBGR.includes(g))ui.pick.g=g}
+ const t={add:'Übung hinzufügen',swap:'Übung tauschen',plan:'Übung in den Plan',name:'Andere Übung wählen'}[mode];
+ openSheet(`<div class="sh-h"><h2>${t}</h2><button class="ib" ${mode==='name'?'data-pt="pkback"':'data-a="close"'} aria-label="Schließen">✕</button></div>
+  ${alt&&alt.name?`<p class="mut" style="margin-top:0">Statt ${esc(alt.name)}</p>`:''}
+  <input class="txt" id="pkq" type="search" placeholder="Suchen, z. B. Rudern oder leg press" autocomplete="off"><div id="pkf"></div><div id="pkl"></div>`);
+ pickPaint();
+ const on=$('#pkf .chip.on');if(on)on.parentElement.scrollLeft=on.offsetLeft-on.parentElement.offsetLeft-12;
 }
 function pickDo(n,day){
- const A=S.active;if(!A)return;
- const src=day||A.day;
- if(ui.pickSwap!=null){swapEx(ui.pickSwap,n,src);save();closeSheet();return toast('Getauscht gegen '+n)}
- const pe=planEx(n,src)||{name:n,muscle:'',setup:'',rest:90,inc:null,sets:[{min:8,max:12,rir:'1'},{min:8,max:12,rir:'1'}]};
- const e=mkEx(pe,src,A.mode);if(src!==A.day)e.from=src;
+ const P=ui.pick,A=S.active,db=uebFind(n);
+ if(P.mode==='plan'||P.mode==='name'){
+  const pe=day?planExIn(day,n):planEx(n),v=pe?JSON.parse(JSON.stringify(pe)):db?uebNeu(db):null;
+  if(P.mode==='name'){ui.edit.e.name=n;if(v)ui.edit.e.muscle=v.muscle;return openSheet(edHtml())}
+  openEditor(P.di,null);const e=ui.edit.e;e.name=n;
+  if(v){delete v.id;delete v.gear;v.setup=pe&&!isOwn(n)?v.setup:'';Object.assign(e,v,{name:n})}
+  return openSheet(edHtml());
+ }
+ if(!A)return;
+ const src=day||A.day,pe=planEx(n,src);
+ if(P.mode==='swap'){swapEx(P.ei,n,src);if(!pe&&db)A.ex[P.ei].muscle=db.m;save();closeSheet();return toast('Getauscht gegen '+n)}
+ const e=mkEx(pe||(db?{...uebNeu(db),name:n}:{name:n,muscle:'',setup:'',rest:90,inc:null,sets:[{min:8,max:12,rir:'1'},{min:8,max:12,rir:'1'}]}),src,A.mode);if(src!==A.day)e.from=src;
  A.ex.push(e);save();closeSheet();toast(n+' hinzugefügt');
 }
 document.addEventListener('click',e=>{
  if(!S)return;const t=e.target.closest('[data-pt]');if(!t)return;
- if(t.dataset.pt==='pick')pickDo(t.dataset.n,t.dataset.d);
+ if(t.dataset.pt==='pick')return pickDo(t.dataset.n,t.dataset.d);
+ if(t.dataset.pt==='pkf'){const P=ui.pick,k=t.dataset.k;P[k]=P[k]===t.dataset.v?'':t.dataset.v;return pickPaint()}
+ if(t.dataset.pt==='pktab'){ui.pick.tab=t.dataset.v;return pickPaint()}
+ if(t.dataset.pt==='pkname')return pickSheet('name',ui.edit.ei);
+ if(t.dataset.pt==='pkback')return openSheet(edHtml());
  if(t.dataset.pt==='grp'){const G=NAV[t.dataset.k].find(g=>g.k===t.dataset.v);
   if(G&&!G.s.some(x=>x[0]===ui[t.dataset.k]))ui[t.dataset.k]=(ui.navLast||{})[t.dataset.k+G.k]||G.s[0][0];render();scrollTo(0,0)}
 });
-document.addEventListener('input',e=>{if(e.target.id==='pkq'){const l=$('#pkl');if(l)l.innerHTML=pickList(e.target.value)}});
+document.addEventListener('input',e=>{if(e.target.id==='pkq'){ui.pick.q=e.target.value;$('#pkl').innerHTML=pickList()}});
 
 /* ---------- Planupdate in die laufende Einheit ---------- */
 function puLive(){

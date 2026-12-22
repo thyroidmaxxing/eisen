@@ -63,18 +63,18 @@ test('Gerät je Tag im Plan-Editor umstellen', async () => {
 });
 
 test('Übung aus der Liste hinzufügen und tauschen', async () => {
-  await bestand(); await start('A'); await p.click('[data-a="addex"]');
+  await bestand(); await start('A'); await p.click('[data-a="addex"]'); await p.click('[data-pt="pktab"][data-v="own"]');
   const l = await text('#pkl'); assert.match(l, /Rudern/); assert.match(l, /Altübung/); assert.match(l, /Gerät von B/); assert.doesNotMatch(l, /Heben/);
   await p.fill('#pkq', 'rud'); await p.click('[data-pt="pick"][data-n="Rudern"]');
   assert.deepEqual(await p.evaluate(() => { const e = last(S.active.ex); return [e.name, e.from, e.sets[0].w, e.muscle] }), ['Rudern', 'B', '60', 'Lat']);
   await p.click('[data-a="addex"]'); await p.fill('#pkq', 'Ganz neu'); await p.click('[data-pt="pick"][data-n="Ganz neu"]');
   assert.equal(await p.evaluate(() => last(S.active.ex).name), 'Ganz neu');
-  await p.click('[data-a="exmenu"][data-ei="1"]'); await p.click('[data-a="ex-swap"]'); await p.fill('#pkq', 'altüb'); await p.click('[data-pt="pick"]');
+  await p.click('[data-a="exmenu"][data-ei="1"]'); await p.click('[data-a="ex-swap"]'); await p.click('.pkc .chip.on'); await p.fill('#pkq', 'altüb'); await p.click('[data-pt="pick"][data-n="Altübung"]');
   assert.deepEqual(await p.evaluate(() => [S.active.ex[1].name, S.active.ex[1].sets[0].w]), ['Altübung', '22,5'], 'oberes Ende erreicht, also Steigerung');
 });
 
 test('Geliehene Übung zählt zum Gerät ihres Tages', async () => {
-  await bestand(); await start('A'); await p.click('[data-a="addex"]'); await p.click('[data-pt="pick"][data-n="Presse"][data-d="B"]');
+  await bestand(); await start('A'); await p.click('[data-a="addex"]'); await p.click('[data-pt="pktab"][data-v="own"]'); await p.click('[data-pt="pick"][data-n="Presse"][data-d="B"]');
   await satz(2, 0, 82.5, 8); await beenden();
   assert.equal((await vorschlag('B', 'Presse'))[0], '82,5'); assert.equal((await vorschlag('A', 'Presse'))[0], '50');
 });
@@ -157,4 +157,35 @@ test('Deload halbiert das Volumen und behält das Gewicht', async () => {
 test('Neuer Zyklus über das Band aktualisiert die Anzeige', async () => {
   await bestand(() => { S.cycle.week = 6; S.sessions.forEach(s => { s.week = 6 }) }); await p.evaluate(() => go('training'));
   await p.click('[data-pa="newcyc"]'); assert.match(await text('.cycline'), /Zyklus 2 Woche 1/);
+});
+
+test('Übungsdatenbank: eindeutig, jede Übung hat Muskelgruppe und Startwerte', async () => {
+  const r = await p.evaluate(() => { const n = UEBDB.map(x => x.a[0]); return { n: n.length, doppelt: n.length - new Set(n).size, ohne: UEBDB.filter(x => !UEBGR.includes(mgOf(x.m)) || !UEBG[x.g] || uebNeu(x).sets.length !== 2).map(x => x.n),
+    g: ['Unterarmcurls Langhantel', 'Nackenflexion liegend', 'Kreuzheben', 'Face Pulls', 'Beinbeuger liegend'].map(k => mgOf(uebFind(k).m)) } });
+  assert.ok(r.n >= 200); assert.equal(r.doppelt, 0); assert.deepEqual(r.ohne, []); assert.deepEqual(r.g, ['Unterarm', 'Nacken', 'Rücken', 'Schulter', 'Hamstring']);
+});
+
+test('Datenbank im Training: Filter, englische Suche, Startwerte', async () => {
+  await bestand(); await start('A'); await p.click('[data-a="addex"]'); const alle = await p.$$eval('#pkl .row', x => x.length); assert.ok(alle > 200);
+  await p.click('.chip[data-k="g"][data-v="Bizeps"]'); await p.click('.chip[data-k="eq"][data-v="K"]'); const l = await text('#pkl'); assert.match(l, /Hammercurls Kurzhantel/); assert.doesNotMatch(l, /Langhantel|Bankdrücken/);
+  await p.click('.chip[data-k="g"][data-v="Bizeps"]'); await p.click('.chip[data-k="eq"][data-v="K"]'); await p.fill('#pkq', 'leg press'); await p.click('[data-pt="pick"][data-n="Beinpresse 45 Grad"]');
+  assert.deepEqual(await p.evaluate(() => { const e = last(S.active.ex); return [e.name, e.muscle, e.rest, e.sets.length, e.specs[0].min] }), ['Beinpresse 45 Grad', 'Quad', 180, 2, 5]);
+  await satz(2, 0, 200, 8); await beenden(); await p.click('#sheetc .primary'); await start('A'); await p.click('[data-a="addex"]'); await p.fill('#pkq', 'beinpresse 45'); await p.click('[data-pt="pick"]');
+  assert.equal(await p.evaluate(() => last(S.active.ex).sets[0].w), '202,5', 'Gewicht wird beim nächsten Mal weitergeführt');
+});
+
+test('Datenbank nimmt deinen eigenen Namen, damit der Verlauf nicht zerfällt', async () => {
+  await bestand(() => { S.plan.days[1].ex.push({ id: uid(), name: 'Leg Press', muscle: 'Quad', setup: 'Sitz 3', rest: 100, inc: null, sets: [{ min: 6, max: 8, rir: '1' }] }) });
+  await start('A'); await p.click('[data-a="addex"]'); const z = '[data-pt="pick"][data-n="Leg Press"]'; assert.match(await text(z), /auch: Beinpresse 45 Grad/);
+  assert.equal(await p.$('[data-n="Beinpresse 45 Grad"]'), null); await p.click(z); assert.deepEqual(await p.evaluate(() => [last(S.active.ex).setup, last(S.active.ex).from]), ['Sitz 3', 'B']);
+});
+
+test('Datenbank im Plan: neue Übung und bestehende ersetzen', async () => {
+  await bestand(); await p.evaluate(() => { ui.openDay = 0; go('plan') }); await p.click('[data-a="newex"]'); await p.fill('#pkq', 'face pull'); await p.click('[data-pt="pick"]');
+  assert.equal(await p.inputValue('[data-ed="muscle"]'), 'hintere Schulter'); await p.click('[data-a="edsave"]');
+  assert.deepEqual(await p.evaluate(() => { const e = last(S.plan.days[0].ex); return [e.name, e.sets.length, !!e.id] }), ['Face Pulls', 2, true]);
+  await p.click('[data-a="editex"][data-ei="2"]'); await p.click('[data-pt="pkname"]'); assert.equal(await text('.pkc .chip.on'), 'Schulter');
+  await p.click('[data-pt="pkback"]'); assert.equal(await p.inputValue('[data-ed="name"]'), 'Face Pulls'); await p.click('[data-pt="pkname"]');
+  await p.click('[data-pt="pick"][data-n="Reverse Fly Seilzug"]'); await p.click('[data-a="edsave"]');
+  assert.deepEqual(await p.evaluate(() => S.plan.days[0].ex.map(e => e.name)), ['Presse', 'Heben', 'Reverse Fly Seilzug']);
 });

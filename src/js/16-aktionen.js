@@ -16,13 +16,13 @@ async function act(a,ds,el){const A=S.active;switch(a){
  case 'done':doneSet(+ds.ei,+ds.si);break;
  case 'exmenu':exMenu(+ds.ei);break;
  case 'ex-setup':{const e=A.ex[+ds.ei],v=await askP('Einstellung, z. B. Sitz 4, Füße 5',e.setup||'');if(v==null)return;e.setup=v.trim();const pe=planExIn(e.from||A.day,e.name);if(pe)pe.setup=e.setup;save();closeSheet();break}
- case 'ex-swap':pickSheet(+ds.ei);break;
+ case 'ex-swap':pickSheet('swap',+ds.ei);break;
  case 'ex-addset':{const e=A.ex[+ds.ei];e.specs.push({...last(e.specs)});const ls=last(e.sets);e.sets.push({w:ls?ls.w:'',r:'',rir:'',done:false,up:false,low:false});save();closeSheet();break}
  case 'ex-delset':{const e=A.ex[+ds.ei];if(e.sets.length>1){e.sets.pop();if(e.specs.length>e.sets.length)e.specs.pop()}save();closeSheet();break}
  case 'ex-rest':{const e=A.ex[+ds.ei],v=parseInt(await askP('Pause in Sekunden',e.rest));if(!v)return;e.rest=v;const pe=planExIn(e.from||A.day,e.name);if(pe)pe.rest=v;save();closeSheet();break}
  case 'ex-up':{const i=+ds.ei;if(i>0)[A.ex[i-1],A.ex[i]]=[A.ex[i],A.ex[i-1]];save();closeSheet();break}
  case 'ex-del':if(await askC('Übung für heute entfernen?')){A.ex.splice(+ds.ei,1);save()}closeSheet();break;
- case 'addex':pickSheet(null);break;
+ case 'addex':pickSheet('add');break;
  case 'finish':finish();break;
  case 'discard':if(await askC('Einheit verwerfen? Alle Sätze von heute gehen verloren.')){S.active=null;relWake();stopTimer();save();render()}break;
  case 'tplus':if(T.done)startRest(15);else{T.end+=15e3;T.dur+=15;tick()}break;
@@ -37,7 +37,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
  case 'ctog':S.cycle[ds.k]=!S.cycle[ds.k];save();render();break;
  case 'pday':ui.openDay=ui.openDay===+ds.di?null:+ds.di;render();break;
  case 'editex':openEditor(+ds.di,+ds.ei);break;
- case 'newex':openEditor(+ds.di,null);break;
+ case 'newex':pickSheet('plan',+ds.di);break;
  case 'mvex':{const d=S.plan.days[+ds.di],i=+ds.ei,j=i+(+ds.d);if(j>=0&&j<d.ex.length){[d.ex[i],d.ex[j]]=[d.ex[j],d.ex[i]];save();render()}break}
  case 'renday':{const d=S.plan.days[+ds.di],v=await askP('Neuer Name',d.name);if(!v||!v.trim())return;const o=d.name,n=v.trim();d.name=n;S.plan.rotation=S.plan.rotation.map(x=>x===o?n:x);S.sessions.forEach(s=>{if(s.day===o)s.day=n;s.ex.forEach(x=>{if(x.from===o)x.from=n})});save();render();break}
  case 'delday':{const d=S.plan.days[+ds.di];if(await askC(`Trainingstag ${d.name} löschen? Gespeicherte Einheiten bleiben erhalten.`)){S.plan.days.splice(+ds.di,1);S.plan.rotation=S.plan.rotation.filter(x=>x!==d.name);ui.openDay=null;save();render()}break}

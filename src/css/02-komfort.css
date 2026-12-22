@@ -14,3 +14,9 @@
 .hck{display:flex;align-items:flex-start;gap:10px}
 .hck .dot{margin-top:5px}
 .hck small{display:block}
+.pkc{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 8px;padding:0 16px}
+.pkc::-webkit-scrollbar{display:none}
+.pkc .chip{flex:none;padding:7px 12px;font-size:13.5px}
+#pkf{margin-top:8px}
+#pkl{min-height:55vh}
+#pkl .row[disabled]{opacity:.5}

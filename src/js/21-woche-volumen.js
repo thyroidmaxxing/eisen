@@ -43,7 +43,7 @@ function weekStrip(){
 }
 
 /* ---------- Volumen je Muskelgruppe ---------- */
-const MGRP=[['Brust',/brust/i],['Rücken',/lat|trapez|rücken|row/i],['Schulter',/schulter|delt/i],
+const MGRP=[['Brust',/brust/i],['Unterarm',/unterarm/i],['Nacken',/nacken|hals /i],['Rücken',/lat|trapez|rücken|row/i],['Schulter',/schulter|delt/i],
  ['Bizeps',/bizeps|brachial/i],['Trizeps',/trizeps/i],['Quadrizeps',/quad/i],
  ['Hamstring',/hamstring|beuger/i],['Gesäß',/glute|gesäß|hip/i],['Wade',/wade|calf/i],
  ['Bauch',/bauch|abs|core/i],['Add/Abd',/adduktor|abduktor/i]];
@@ -68,7 +68,7 @@ function loggedVolume(key){
  const m=planSpecMap(),v={};
  S.sessions.filter(s=>s.cycle+'|'+s.week===key).forEach(s=>(s.ex||[]).forEach(e=>{
   const pe=m[xDay(s,e)+'|'+e.name];
-  const g=mgOf(pe?pe.muscle:e.name);
+  const g=mgOf(pe?pe.muscle:(uebFind(e.name)||{}).m||e.name);
   v[g]=(v[g]||0)+(e.sets||[]).length;
  }));
  return v;

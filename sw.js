@@ -1,4 +1,4 @@
-const V='eisen-v23';
+const V='eisen-v24';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 /* fehlen dürfen: ohne diese Dateien muss die Installation trotzdem klappen */
 const DATEN=['./data/history.json','./data/seed.json','./data/plan-update.json','./data/blood-import.json'];
