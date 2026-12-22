@@ -1,0 +1,18 @@
+/* ---------- Backup und Import ---------- */
+async function exportBackup(){const ph=S.settings.bkPhotos?(toast('Fotos werden verpackt'),await phExport()):null;const name=`eisen-backup-${todayStr()}${ph?'-mit-fotos':''}.json`,hist=histOk(HIST)?HIST:null,data=JSON.stringify({app:'eisen',v:1,exported:new Date().toISOString(),data:S,...(hist?{hist}:{}),...(ph?{photoData:ph}:{})});
+ const done=()=>{S.settings.lastBackup=todayStr();if(hist)S.settings.lastBackupHist=todayStr();save();render();toast('Backup erstellt')};
+ try{const file=new File([data],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return done()}}catch(e){if(e&&e.name==='AbortError')return}
+ if(DL){try{await DL.save({filename:name,data:data});return done()}catch(e){if(e&&e.code==='cancelled')return;toast('Backup abgebrochen');return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);done()}
+function readImport(file){const fr=new FileReader();fr.onload=()=>{try{const o=JSON.parse(fr.result),src=o.data||o;if(!src.days&&!src.sessions)throw 0;ui.pendingImport=src;ui.pendingPhotos=o.photoData||null;ui.pendingHist=histOk(o.hist)?o.hist:null;
+ openSheet(`<div class="sh-h"><h2>Daten laden</h2><button class="ib" data-a="close" aria-label="Schließen">✕</button></div><p>In der Datei: ${Object.keys(src.days||{}).length} Tage, ${(src.sessions||[]).length} Einheiten, ${(src.measures||[]).length} Messungen, ${(src.blood||[]).length} Blutbilder, ${(src.phases||[]).length} Phasen${ui.pendingPhotos?`, ${Object.keys(ui.pendingPhotos).length} Fotos`:''}${ui.pendingHist?`, dazu ${(ui.pendingHist.n||ui.pendingHist.w.length).toLocaleString('de-DE')} Tage alter Verlauf`:''}.</p><p class="mut">Zusammenführen ergänzt nur, was hier noch fehlt. Ersetzen überschreibt alles auf diesem Gerät.</p><button class="primary" data-a="impmerge">Zusammenführen</button><button class="ghost danger" data-a="impreplace">Alles ersetzen</button>`)}catch(e){toast('Datei nicht lesbar. Bitte eine Eisen-Datei wählen.')}};fr.readAsText(file)}
+function merge(src){
+ Object.entries(src.days||{}).forEach(([d,r])=>{const t=S.days[d]||(S.days[d]={});Object.entries(r).forEach(([k,v])=>{if(t[k]==null||t[k]===''||(Array.isArray(t[k])&&!t[k].length))t[k]=v})});
+ const ids=new Set(S.sessions.map(s=>s.id));(src.sessions||[]).forEach(s=>{if(!ids.has(s.id))S.sessions.push(s)});S.sessions.sort((a,b)=>a.date.localeCompare(b.date));
+ ['measures','blood'].forEach(k=>{(src[k]||[]).forEach(x=>{const e=S[k].find(y=>y.date===x.date);if(e){Object.entries(x.vals).forEach(([n,v])=>{if(e.vals[n]==null)e.vals[n]=v})}else S[k].push(x)});S[k].sort((a,b)=>a.date.localeCompare(b.date))});
+ const ph=new Set(S.phases.map(p=>p.start));(src.phases||[]).forEach(p=>{if(!ph.has(p.start))S.phases.push(p)});
+ const tl=new Set(S.tolerance.map(t=>t.name.toLowerCase()));(src.tolerance||[]).forEach(t=>{if(!tl.has(t.name.toLowerCase()))S.tolerance.push(t)});
+ const ss=src.settings||{};['supps','tags','pre','mfields'].forEach(k=>(ss[k]||[]).forEach(v=>{if(!S.settings[k].includes(v))S.settings[k].push(v)}));
+ (ss.markers||[]).forEach(m=>{if(!S.settings.markers.some(x=>x.n===m.n))S.settings.markers.push(m)});
+ if(src.cycle&&src.cycle.hist){const hn=new Set(S.cycle.hist.map(h=>h.n));src.cycle.hist.forEach(h=>{if(!hn.has(h.n))S.cycle.hist.push(h)});S.cycle.hist.sort((a,b)=>a.n-b.n)}
+ if(src.plan&&src.plan.days)src.plan.days.forEach(d=>d.ex.forEach(e=>{const pe=planExIn(d.name,e.name);if(pe&&!pe.setup&&e.setup)pe.setup=e.setup}));mergeExtra(src)}

@@ -1,0 +1,1 @@
+{"v": 90, "name": "Testupdate", "note": "Zwei Übungen dazu.", "add": [{"day": "B", "ex": [{"name": "Halten", "muscle": "Nacken", "setup": "Bank", "rest": 60, "inc": 1.25, "prog": "reps", "sets": [{"min": 12, "max": 16, "rir": "1"}, {"min": 15, "max": 20, "rir": "1"}]}]}]}

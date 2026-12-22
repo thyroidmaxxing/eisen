@@ -1,0 +1,1 @@
+{"name":"eisen","private":true,"type":"module","scripts":{"build":"python3 build.py","test":"node --test tests/app.test.mjs"},"devDependencies":{"playwright":"1.63.0"}}

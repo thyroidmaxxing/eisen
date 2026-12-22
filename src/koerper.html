@@ -1,0 +1,13 @@
+
+<header class="top"><h1 id="title">Tageslog</h1><span class="streak" id="streak" hidden></span><button class="ib" data-a="gear" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></header>
+<main id="main"></main>
+<div id="timer" class="timer hidden" role="timer"><button data-a="tminus" aria-label="15 Sekunden weniger">&minus;15</button><div class="tt"><div id="tleft">0:00</div><div class="tbar"><i id="tfill"></i></div></div><button data-a="tplus" aria-label="15 Sekunden mehr">+15</button><button data-a="tskip">Weiter</button></div>
+<nav class="tabs" id="tabs">
+<button data-a="tab" data-t="heute"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Heute</button>
+<button data-a="tab" data-t="training"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Training</button>
+<button data-a="tab" data-t="progress"><svg viewBox="0 0 24 24"><path d="M4 16l5-5 4 3 7-8"/><path d="M4 20h16"/></svg>Progress</button>
+<button data-a="tab" data-t="health"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Health</button>
+<button data-a="tab" data-t="plan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/></svg>Plan</button>
+</nav>
+<div id="sheet" class="sheet hidden"><div class="sheet-card" id="sheetc"></div></div>
+<div id="toast" class="toast" role="status"></div>

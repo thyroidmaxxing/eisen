@@ -1,4 +1,3 @@
-
 /* ==================== Messrhythmus und Samstags-Check-in ====================
    Taille jeden Samstag als eigener Eintrag im Tageslog-Datensatz (waist1, waist2,
    waist als Mittelwert, waistWC 1 oder 0 für den Toilettengang).
