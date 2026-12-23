@@ -793,14 +793,45 @@ async function finish(){const a=S.active;
 
 /* ---------- Plan-Editor ---------- */
 function openEditor(di,ei){const e=ei==null?{name:'',muscle:'',setup:'',rest:90,inc:null,sets:[{min:8,max:12,rir:'1'},{min:8,max:12,rir:'1'}]}:S.plan.days[di].ex[ei];ui.edit={di,ei,e:JSON.parse(JSON.stringify(e))};openSheet(edHtml())}
-async function edSave(){const e=ui.edit.e;e.name=String(e.name).trim();if(!e.name)return toast('Name fehlt');
+/* Jede Rückfrage schließt das Blatt und leert ui.edit. Deshalb wird der Editor vorher
+   gemerkt und bei „Abbrechen“ wieder geöffnet. */
+function edBack(E){ui.edit=E;openSheet(edHtml())}
+async function edDel(){
+ const E=ui.edit,day=S.plan.days[E.di],n=day.ex[E.ei].name;
+ if(!await askC(`„${n}“ aus ${day.name} löschen? Deine bisherigen Einträge bleiben erhalten.`,'Ja, löschen'))return edBack(E);
+ day.ex.splice(E.ei,1);puToActive({del:[{day:day.name,ex:[n]}]});save();closeSheet();toast(n+' gelöscht');
+}
+/* Zwei verschiedene Einträge der Datenbank sind sicher zwei Übungen, da braucht es keine Rückfrage. */
+function exAnders(a,b){const x=uebFind(a),y=uebFind(b);return !!(x&&y&&x!==y)}
+/* Neuer Name im Editor: Einstellung und Gerät gehören zur alten Übung und gehen nicht mit. */
+function edName(n){
+ const {e,di,ei}=ui.edit,old=ei==null?null:S.plan.days[di].ex[ei];e.name=n;if(!old)return;
+ const weg=exAnders(old.name,n);
+ ['setup','gear','own'].forEach(k=>{if(weg){if(e[k]===old[k])delete e[k]}else if(!e[k]&&old[k])e[k]=old[k]});
+}
+async function edSave(){const E=ui.edit,e=E.e;e.name=String(e.name).trim();if(!e.name)return toast('Name fehlt');
  e.rest=parseInt(e.rest)||90;e.inc=num(e.inc);e.prog=e.prog==='reps'?'reps':'';e.gear=String(e.gear||'').trim();const own=!!e.own;if(!own)delete e.own;else e.own=1;e.sets=e.sets.map(s=>{const mi=parseInt(s.min)||1;return {min:mi,max:Math.max(mi,parseInt(s.max)||mi),rir:String(s.rir||'0').trim()}});if(!e.sets.length)return toast('Mindestens ein Satz');
- const day=S.plan.days[ui.edit.di];
- if(ui.edit.ei==null){e.id=uid();day.ex.push(e)}else{const old=day.ex[ui.edit.ei];
-  if(old.name!==e.name&&S.sessions.some(s=>s.ex.some(x=>x.name===old.name))&&await askC(`Ist „${e.name}“ nur ein anderer Name für „${old.name}“? Dann laufen Verlauf und Vorschläge weiter. Bei „Abbrechen“ zählt sie als neue Übung, die alten Einträge bleiben erhalten.`,'Ja, dieselbe Übung')){const nur=isOwn(old.name);S.sessions.forEach(s=>s.ex.forEach(x=>{if(x.name===old.name&&(!nur||xDay(s,x)===day.name))x.name=e.name}))}
-  day.ex[ui.edit.ei]=e}
+ const day=S.plan.days[E.di];
+ if((E.ei==null||day.ex[E.ei].name!==e.name)&&day.ex.some(x=>x.name===e.name))return toast(`${e.name} ist an diesem Tag schon im Plan`);
+ if(E.ei==null){e.id=uid();day.ex.push(e);puToActive({add:[{day:day.name,ex:[e]}]})}
+ else{const old=day.ex[E.ei];let gleich=true;
+  if(old.name!==e.name){
+   gleich=!exAnders(old.name,e.name);
+   if(gleich&&S.sessions.some(s=>s.ex.some(x=>x.name===old.name))){
+    gleich=await askC(`Ist „${e.name}“ nur ein anderer Name für „${old.name}“? Dann laufen Verlauf und Vorschläge weiter. Als neue Übung startet sie ohne Verlauf, die alten Einträge bleiben erhalten.`,'Ja, dieselbe Übung','Nein, neue Übung');
+    if(gleich===null)return edBack(E);
+    if(gleich){const nur=isOwn(old.name);S.sessions.forEach(s=>s.ex.forEach(x=>{if(x.name===old.name&&(!nur||xDay(s,x)===day.name))x.name=e.name}))}
+   }
+  }
+  day.ex[E.ei]=e;if(old.name!==e.name)edActive(day.name,old.name,e,gleich)}
  if(planTwice(e.name))setOwn(e.name,own);
  save();closeSheet();toast('Übung gespeichert')}
+/* Läuft dieser Tag gerade, zieht die Einheit nach. Abgehakte Sätze bleiben immer stehen. */
+function edActive(day,alt,e,gleich){
+ const A=S.active;if(!A||A.day!==day)return;
+ const i=A.ex.findIndex(x=>x.name===alt&&(!x.from||x.from===day));if(i<0||A.ex.some(x=>x.name===e.name))return;
+ if(gleich)A.ex[i].name=e.name;else if(!A.ex[i].sets.some(s=>s.done))A.ex[i]=mkEx(e,day,A.mode);
+}
 
 /* ---------- Messungen und Blut speichern ---------- */
 function saveMB(key,fk,label){const f=ui[fk],vals={};Object.entries(f.vals).forEach(([k,v])=>{const n=num(v);if(n!=null)vals[k]=n});
@@ -875,7 +906,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
  case 'edaddset':{const e=ui.edit.e;e.sets.push({...(last(e.sets)||{min:8,max:12,rir:'1'})});$('#sheetc').innerHTML=edHtml();break}
  case 'eddelset':ui.edit.e.sets.splice(+ds.i,1);$('#sheetc').innerHTML=edHtml();break;
  case 'edsave':edSave();break;
- case 'eddel':if(await askC('Übung aus dem Plan löschen?')){S.plan.days[ui.edit.di].ex.splice(ui.edit.ei,1);save();closeSheet()}break;
+ case 'eddel':await edDel();break;
  case 'seg':ui[ds.k]=ds.v;render();break;
  case 'range':ui.range=ds.v;render();break;
  case 'phadd':{const f=ui.phform;if(!f.date)return toast('Datum fehlt');S.phases.push({type:f.type,start:f.date});save();render();toast('Phase gespeichert');break}
@@ -896,7 +927,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
 }}
 
 /* ---------- Events ---------- */
-document.addEventListener('click',e=>{if(!S)return;if(e.target.id==='sheet')return closeSheet();const b=e.target.closest('[data-a]');if(!b)return;act(b.dataset.a,b.dataset,b)});
+document.addEventListener('click',e=>{if(!S)return;if(e.target.id==='sheet')return closeSheet();const b=e.target.closest('[data-a]');if(!b)return;act(b.dataset.a,b.dataset,b).catch(err=>{toast('Das hat nicht geklappt. Bitte melden: '+err.message);throw err})});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target,ds=t.dataset;if(!ds)return;
  if(ds.f&&t.tagName!=='BUTTON'){const r=dayRec(ui.date);if(t.value==='')delete r[ds.f];else r[ds.f]=t.value;if(!Object.keys(r).length)delete S.days[ui.date];save();
   if(['w','kcal','p','c','f'].includes(ds.f)){const c=$('#chk'),tr=$('#trend');if(c)c.innerHTML=checks(ui.date,S.days[ui.date]||{});if(tr)tr.innerHTML=trendHtml(ui.date)}}
@@ -1608,11 +1639,11 @@ document.addEventListener('input',e=>{
 let ASK=null;
 const _closeSheet=closeSheet;
 closeSheet=function(){const f=ASK;ASK=null;_closeSheet.apply(null,arguments);if(f)f(null)};
-function askC(msg,ok){
+function askC(msg,ok,no){
  return new Promise(res=>{ASK=res;
   openSheet(`<div class="sh-h"><h3>${esc(msg)}</h3></div>
    <button class="primary" data-pa="ask-ok">${esc(ok||'Ja')}</button>
-   <button class="ghost" data-pa="ask-no">Abbrechen</button>`)});
+   <button class="ghost" data-pa="ask-no">${esc(no||'Abbrechen')}</button>`)});
 }
 function askP(msg,val){
  return new Promise(res=>{ASK=res;
@@ -2928,7 +2959,7 @@ function pickDo(n,day){
  const P=ui.pick,A=S.active,db=uebFind(n);
  if(P.mode==='plan'||P.mode==='name'){
   const pe=day?planExIn(day,n):planEx(n),v=pe?JSON.parse(JSON.stringify(pe)):db?uebNeu(db):null;
-  if(P.mode==='name'){ui.edit.e.name=n;if(v)ui.edit.e.muscle=v.muscle;return openSheet(edHtml())}
+  if(P.mode==='name'){edName(n);if(v)ui.edit.e.muscle=v.muscle;return openSheet(edHtml())}
   openEditor(P.di,null);const e=ui.edit.e;e.name=n;
   if(v){delete v.id;delete v.gear;v.setup=pe&&!isOwn(n)?v.setup:'';Object.assign(e,v,{name:n})}
   return openSheet(edHtml());
@@ -3297,7 +3328,7 @@ function sugPaint(){
   :`<p class="hint">Nicht in der Datenbank. „${esc(q)}“ wird als eigene Übung angelegt.</p>`;
 }
 function sugTake(n){
- const e=ui.edit.e,pe=planEx(n),db=uebFind(n);e.name=n;
+ const e=ui.edit.e,pe=planEx(n),db=uebFind(n);edName(n);
  if(pe||db)e.muscle=pe?pe.muscle||'':db.m;
  if(ui.edit.ei==null&&(pe||db)){const v=JSON.parse(JSON.stringify(pe||uebNeu(db)));['sets','rest','prog','inc'].forEach(k=>{e[k]=v[k]})}
  const c=$('#sheetc'),y=c.scrollTop;c.innerHTML=edHtml();c.scrollTop=y;

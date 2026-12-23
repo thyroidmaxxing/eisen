@@ -116,7 +116,7 @@ function pickDo(n,day){
  const P=ui.pick,A=S.active,db=uebFind(n);
  if(P.mode==='plan'||P.mode==='name'){
   const pe=day?planExIn(day,n):planEx(n),v=pe?JSON.parse(JSON.stringify(pe)):db?uebNeu(db):null;
-  if(P.mode==='name'){ui.edit.e.name=n;if(v)ui.edit.e.muscle=v.muscle;return openSheet(edHtml())}
+  if(P.mode==='name'){edName(n);if(v)ui.edit.e.muscle=v.muscle;return openSheet(edHtml())}
   openEditor(P.di,null);const e=ui.edit.e;e.name=n;
   if(v){delete v.id;delete v.gear;v.setup=pe&&!isOwn(n)?v.setup:'';Object.assign(e,v,{name:n})}
   return openSheet(edHtml());

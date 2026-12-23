@@ -45,7 +45,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
  case 'edaddset':{const e=ui.edit.e;e.sets.push({...(last(e.sets)||{min:8,max:12,rir:'1'})});$('#sheetc').innerHTML=edHtml();break}
  case 'eddelset':ui.edit.e.sets.splice(+ds.i,1);$('#sheetc').innerHTML=edHtml();break;
  case 'edsave':edSave();break;
- case 'eddel':if(await askC('Übung aus dem Plan löschen?')){S.plan.days[ui.edit.di].ex.splice(ui.edit.ei,1);save();closeSheet()}break;
+ case 'eddel':await edDel();break;
  case 'seg':ui[ds.k]=ds.v;render();break;
  case 'range':ui.range=ds.v;render();break;
  case 'phadd':{const f=ui.phform;if(!f.date)return toast('Datum fehlt');S.phases.push({type:f.type,start:f.date});save();render();toast('Phase gespeichert');break}
@@ -66,7 +66,7 @@ async function act(a,ds,el){const A=S.active;switch(a){
 }}
 
 /* ---------- Events ---------- */
-document.addEventListener('click',e=>{if(!S)return;if(e.target.id==='sheet')return closeSheet();const b=e.target.closest('[data-a]');if(!b)return;act(b.dataset.a,b.dataset,b)});
+document.addEventListener('click',e=>{if(!S)return;if(e.target.id==='sheet')return closeSheet();const b=e.target.closest('[data-a]');if(!b)return;act(b.dataset.a,b.dataset,b).catch(err=>{toast('Das hat nicht geklappt. Bitte melden: '+err.message);throw err})});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target,ds=t.dataset;if(!ds)return;
  if(ds.f&&t.tagName!=='BUTTON'){const r=dayRec(ui.date);if(t.value==='')delete r[ds.f];else r[ds.f]=t.value;if(!Object.keys(r).length)delete S.days[ui.date];save();
   if(['w','kcal','p','c','f'].includes(ds.f)){const c=$('#chk'),tr=$('#trend');if(c)c.innerHTML=checks(ui.date,S.days[ui.date]||{});if(tr)tr.innerHTML=trendHtml(ui.date)}}

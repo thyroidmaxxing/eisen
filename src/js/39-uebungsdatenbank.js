@@ -266,7 +266,7 @@ function sugPaint(){
   :`<p class="hint">Nicht in der Datenbank. „${esc(q)}“ wird als eigene Übung angelegt.</p>`;
 }
 function sugTake(n){
- const e=ui.edit.e,pe=planEx(n),db=uebFind(n);e.name=n;
+ const e=ui.edit.e,pe=planEx(n),db=uebFind(n);edName(n);
  if(pe||db)e.muscle=pe?pe.muscle||'':db.m;
  if(ui.edit.ei==null&&(pe||db)){const v=JSON.parse(JSON.stringify(pe||uebNeu(db)));['sets','rest','prog','inc'].forEach(k=>{e[k]=v[k]})}
  const c=$('#sheetc'),y=c.scrollTop;c.innerHTML=edHtml();c.scrollTop=y;

@@ -212,3 +212,36 @@ test('Neue Version erscheint von selbst, aber nicht mitten in der Einheit', asyn
     await p.waitForFunction(() => document.title === 'Eisen NEU' && typeof S !== 'undefined' && S); assert.equal(await p.evaluate(() => S.settings.probe), 1);
   } finally { ersatz.clear() }
 });
+
+const plan = t => p.evaluate(x => S.plan.days.find(d => d.name === x).ex.map(e => e.name), t), einheit = () => p.evaluate(() => S.active.ex.map(e => e.name));
+const oeffnen = async ei => { await p.evaluate(() => { go('plan'); ui.openDay = 0; render() }); await p.click(`[data-a="editex"][data-di="0"][data-ei="${ei}"]`) };
+const zeigt = sel => p.waitForSelector('#sheet:not(.hidden) ' + sel);
+
+test('Übung aus dem Plan löschen, Abbrechen führt zurück in den Editor', async () => {
+  await bestand(); await oeffnen(0); await p.fill('[data-ed="rest"]', '77'); await p.click('[data-a="eddel"]'); await p.click('[data-pa="ask-no"]');
+  await zeigt('[data-a="eddel"]'); assert.equal(await p.inputValue('[data-ed="rest"]'), '77'); assert.deepEqual(await plan('A'), ['Presse', 'Heben']);
+  await p.click('[data-a="eddel"]'); await p.click('[data-pa="ask-ok"]'); await p.waitForFunction(() => S.plan.days[0].ex.length === 1);
+  assert.deepEqual(await plan('A'), ['Heben']); assert.deepEqual(await plan('B'), ['Presse', 'Heben', 'Rudern']); assert.equal(await p.evaluate(() => S.sessions[0].ex.length), 2);
+  await p.waitForTimeout(400); await laden(); assert.deepEqual(await plan('A'), ['Heben'], 'auch nach dem Neuladen');
+});
+
+test('Übung im Plan durch eine andere ersetzen', async () => {
+  await bestand(() => { S.plan.days[0].ex[0].name = 'Hackenschmidt'; S.sessions[0].ex[0].name = 'Hackenschmidt' });
+  // Beide in der Datenbank: keine Rückfrage, Einstellung der alten Maschine geht nicht mit
+  await oeffnen(0); await p.fill('[data-ed="name"]', 'Beinstrecker'); await p.click('.sug button'); assert.equal(await p.inputValue('[data-ed="setup"]'), '');
+  await p.click('[data-a="edsave"]'); await p.waitForFunction(() => S.plan.days[0].ex[0].name === 'Beinstrecker'); assert.equal(await p.evaluate(() => S.sessions[0].ex[0].name), 'Hackenschmidt');
+  // Eigener Name: Rückfrage mit allen drei Wegen
+  for (const [weg, name, alt] of [['schliessen', 'Heben', 'Heben'], ['ask-no', 'Ziehen', 'Heben'], ['ask-ok', 'Ziehen', 'Ziehen']]) {
+    await bestand(); await oeffnen(1); await p.fill('[data-ed="name"]', 'Ziehen'); await p.click('[data-a="edsave"]'); await zeigt('[data-pa="ask-ok"]');
+    if (weg === 'schliessen') { await p.mouse.click(200, 20); await zeigt('[data-a="edsave"]'); assert.equal(await p.inputValue('[data-ed="name"]'), 'Ziehen') } else await p.click(`[data-pa="${weg}"]`);
+    await p.waitForFunction(n => S.plan.days[0].ex[1].name === n, name); assert.equal(await p.evaluate(() => S.sessions[0].ex[1].name), alt, weg);
+  }
+});
+
+test('Änderungen am Plan kommen in der laufenden Einheit an, erledigte Sätze bleiben', async () => {
+  await bestand(); await start('A'); await satz(1, 0, 100, 8);
+  await oeffnen(0); await p.click('[data-a="eddel"]'); await p.click('[data-pa="ask-ok"]'); await p.waitForFunction(() => S.active.ex.length === 1);
+  await p.click('[data-a="newex"][data-di="0"]'); await p.fill('#pkq', 'beinstrecker'); await p.click('#pkl [data-pt="pick"]'); await p.click('[data-a="edsave"]'); assert.deepEqual(await einheit(), ['Heben', 'Beinstrecker']);
+  await oeffnen(1); await p.fill('[data-ed="name"]', 'Hackenschmidt'); await p.click('.sug button'); await p.click('[data-a="edsave"]'); assert.deepEqual(await einheit(), ['Heben', 'Hackenschmidt']);
+  await oeffnen(0); await p.click('[data-a="eddel"]'); await p.click('[data-pa="ask-ok"]'); await p.waitForFunction(() => S.plan.days[0].ex.length === 1); assert.deepEqual(await einheit(), ['Heben', 'Hackenschmidt']); assert.equal(await p.evaluate(() => S.active.ex[0].sets[0].done), true);
+});
